@@ -6,6 +6,15 @@ Images are published to Docker Hub (`krippler52/starr`) and GHCR (`ghcr.io/kripp
 The top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on `main` publishes that version, `## [Unreleased]` publishes only `edge`.
 
+## [Unreleased]
+
+**Breaking: `SECRET_KEY` is now required.** If yours is blank or still `change-me-in-production`, set it before updating, or the container stops at startup. Unraid: Docker tab → Starr → Edit → `SECRET_KEY` (e.g. `openssl rand -hex 32`). Then enter the same value as the Web Key in the dashboard.
+
+### Security
+- **Starr won't start without a `SECRET_KEY`.** It used to run unauthenticated with a warning, so anyone who could reach the port — or a web page you visited, via DNS rebinding — could read every *arr API key and notification token and, with `docker.sock` mounted, stop any container. The entrypoint now exits with a clear message instead, and if Starr is started some other way without a key, every protected endpoint answers `503`.
+- **Dashboard handler arguments are escaped properly.** IDs and backup names passed to inline button handlers went through an attribute escaper that the browser undoes before the handler runs, so a quote in a value could break out. They now go through `jsArg` (a JSON string literal). New schedules also always get a server-made ID instead of one from the request.
+- **CI hardening.** `actions/checkout` is pinned to a commit like the other actions; checkout no longer leaves its write token in `.git/config` (the release tag push passes it explicitly); a `.dockerignore` keeps `.git` and test/DB files out of the build context; Dependabot now opens weekly update PRs for Actions, pip packages and the base image.
+
 ## [1.3.11] — 2026-10-27
 
 Security hardening. Nothing changes for existing installs: no settings to change, no data to migrate, and the dashboard works exactly as before with or without a key.

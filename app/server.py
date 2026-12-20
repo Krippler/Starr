@@ -144,11 +144,18 @@ _DEFAULT_SECRET = "change-me-in-production"
 
 
 def _auth_disabled() -> bool:
-    """True when no real SECRET_KEY is set. A blank key counts as unset: it
-    used to slip past the sentinel check, and then compare_digest("", "")
-    let every keyless request in — unauthenticated, with no insecure banner.
-    (Unraid's template defaults the field to blank.)"""
+    """True when no real SECRET_KEY is set: blank, whitespace, or the shipped
+    `change-me-in-production` placeholder. (Unraid's template defaults the
+    field to blank.) Starr refuses to start in that state — entrypoint.sh
+    exits before gunicorn runs — and if it is started some other way, every
+    protected endpoint answers 503 rather than running unauthenticated."""
     return (app.config["SECRET_KEY"] or "").strip() in ("", _DEFAULT_SECRET)
+
+
+if _auth_disabled():
+    log.error("SECRET_KEY is not set (blank or still 'change-me-in-production'). "
+              "The API is locked until you set it — e.g. `openssl rand -hex 32` — "
+              "and restart the container.")
 
 
 _UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
@@ -189,11 +196,13 @@ def require_api_key(f):
     @wraps(f)
     def decorated(*args, **kwargs):
         secret = app.config["SECRET_KEY"]
-        # If still using the default key, skip enforcement so out-of-box
-        # experience works, but log a warning on every request.
+        # No real key set: fail closed. Running unauthenticated would hand
+        # every *arr API key, notification token and (with docker.sock
+        # mounted) container control to anyone who can reach the port.
         if _auth_disabled():
-            log.warning("SECRET_KEY is still the default — set a real value in .env!")
-            return f(*args, **kwargs)
+            log.warning("Refused %s %s: SECRET_KEY is not set", request.method, request.path)
+            return jsonify({"error": "SECRET_KEY is not set — Starr is locked until you "
+                                     "set it on the container and restart it"}), 503
         provided = (
             request.headers.get("X-Api-Key")
             or request.args.get("api_key")

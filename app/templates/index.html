@@ -439,9 +439,9 @@ code { color: var(--app); font-family: 'JetBrains Mono', monospace; font-size: 1
   <div class="sec-warn-box" id="defaultKeyWarn" style="display:none">
     <div class="warn-box-icon">🔓</div>
     <div class="warn-box-body">
-      <strong>Default SECRET_KEY detected — anyone on your network can access this UI</strong>
-      Set <code>SECRET_KEY=your-secret-here</code> in your <code>.env</code> file and restart the container.
-      Until then, the Web Key field below is not enforced.
+      <strong>SECRET_KEY is not set — Starr is locked</strong>
+      Set <code>SECRET_KEY</code> on the Starr container to a long random value (e.g. <code>openssl rand -hex 32</code>)
+      and restart it, then enter that value here as your Web Key.
     </div>
   </div>
 
@@ -1080,16 +1080,16 @@ function syncShutdownWarning() {
 }
 
 // ── Default-key warning + auto-unlock ─────────────────────────────────────────
-// /api/config returns { using_default_key: bool }. If the server is in
-// no-auth mode (default key), the gate would block the user from ever
-// entering anything useful, so unlock immediately and surface the warning.
+// /api/config returns { using_default_key: bool }. With no real key set the
+// server refuses every API call, so keep the gate up and show how to fix it.
 function checkDefaultKey() {
   return fetch('/api/config')
     .then(r => r.ok ? r.json() : null)
     .then(data => {
       if (data && data.using_default_key) {
+        // No key set: the server refuses every API call (503), so keep the
+        // gate up and say what to fix instead of unlocking an empty UI.
         document.getElementById('defaultKeyWarn').style.display = 'flex';
-        unlockUI();   // server isn't enforcing — no point gating the UI
         return true;
       }
       return false;
@@ -1106,16 +1106,12 @@ function boot() {
   selectSafe();
   renderOps();
 
-  // 1) Always check the default-key path first — if auth isn't enforced,
-  //    unlock the UI right away.
+  // 1) Always check the no-key path first — if SECRET_KEY isn't set, the
+  //    gate stays up with the banner explaining how to set it.
   // 2) Otherwise, if we have a key saved from this session, try it silently;
   //    on success, unlock. On failure, the gate stays up.
   checkDefaultKey().then(usingDefault => {
-    if (usingDefault) {
-      loadBackups();
-      loadEnvConfig({ logErrors: false });
-      return;
-    }
+    if (usingDefault) return;   // locked until SECRET_KEY is set; the banner says how
     if (saved) {
       loadEnvConfig({ logErrors: false }).then(ok => {
         if (ok) unlockUI();
@@ -1579,10 +1575,10 @@ function renderInstanceSelector() {
     const active = i.id === currentInstanceId ? ' active' : '';
     const tag = i.default ? '<span class="inst-default">default</span>' : '';
     const del = i.default ? ''
-      : `<span class="inst-x" title="Delete" onclick="event.stopPropagation();deleteInstance('${i.id}')">✕</span>`;
+      : `<span class="inst-x" title="Delete" onclick="event.stopPropagation();deleteInstance(${jsArg(i.id)})">✕</span>`;
     const edit = i.default ? ''
-      : `<span class="inst-x" title="Edit" onclick="event.stopPropagation();editInstance('${i.id}')">✎</span>`;
-    return `<span class="inst-chip${active}" onclick="selectInstance('${escAttr(i.id)}')" title="${escAttr(i.url||'')}">`
+      : `<span class="inst-x" title="Edit" onclick="event.stopPropagation();editInstance(${jsArg(i.id)})">✎</span>`;
+    return `<span class="inst-chip${active}" onclick="selectInstance(${jsArg(i.id)})" title="${escAttr(i.url||'')}">`
          + `${escHtml(i.name)} ${tag}${edit}${del}</span>`;
   }).join('');
   const add = `<button class="inst-add" onclick="openInstanceForm()">+ Add instance</button>`;
@@ -2179,8 +2175,8 @@ function clearLog() {
 // Two escapers, and the distinction matters:
 //   escHtml — TEXT between tags. Does NOT escape quotes, so it is NOT safe
 //             inside an attribute.
-//   escAttr — anything inside a quoted attribute (title="…", value="…", and
-//             the string arguments of inline onclick="fn('…')" handlers).
+//   escAttr — anything inside a quoted attribute (title="…", value="…").
+//             For a string argument of an inline onclick handler use jsArg.
 // When in doubt use escAttr: it is safe in both positions.
 function escHtml(s) { return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
 // Build an *arr API path. Most apps are versioned (/api/v3/...); Bazarr is
@@ -2219,8 +2215,8 @@ async function loadBackups() {
         `<td>${escHtml(b.name)} ${badge(b)}</td>`+
         `<td>${b.size_mb} MB</td><td>${new Date(b.created).toLocaleString()}</td>`+
         `<td style="text-align:right">`+
-          `<button class="btn btn-ghost btn-sm" onclick="restoreBackup('${escAttr(b.name)}')">Restore</button> `+
-          `<button class="btn btn-ghost btn-sm" onclick="deleteBackup('${escAttr(b.name)}')">Delete</button></td></tr>`).join('')+
+          `<button class="btn btn-ghost btn-sm" onclick="restoreBackup(${jsArg(b.name)})">Restore</button> `+
+          `<button class="btn btn-ghost btn-sm" onclick="deleteBackup(${jsArg(b.name)})">Delete</button></td></tr>`).join('')+
       `</tbody></table>`+
       `<div style="margin-top:8px"><button class="btn btn-ghost btn-sm" onclick="deleteSelectedBackups()">Delete selected</button></div>`;
   } catch(e) { panel.innerHTML='<div class="empty-state" style="color:var(--err)">Failed to load backups.</div>'; }
@@ -2280,6 +2276,12 @@ function escAttr(s) {
   return String(s).replace(/&/g,'&amp;').replace(/'/g,'&#39;').replace(/"/g,'&quot;')
                   .replace(/</g,'&lt;').replace(/>/g,'&gt;');
 }
+// A string argument of an inline handler, e.g. onclick="fn(${jsArg(id)})".
+// escAttr alone is NOT enough there: the browser decodes &#39; back to ' before
+// the handler's JavaScript runs, so a quote in the value would end the string.
+// JSON.stringify makes a safe JS string literal; escAttr then keeps it inside
+// the attribute.
+function jsArg(v) { return escAttr(JSON.stringify(String(v ?? ''))); }
 
 // ── Schedules ────────────────────────────────────────────────────────────────
 const ALL_OPS = [
@@ -2394,7 +2396,7 @@ async function loadSchedules() {
 
 function renderScheduleRow(s) {
   const cfg = APPS[s.app] || { color: 'var(--muted)' };
-  const ops = (s.ops || []).map(o => `<span class="sched-tag">${o}</span>`).join('');
+  const ops = (s.ops || []).map(o => `<span class="sched-tag">${escHtml(o)}</span>`).join('');
   const next = s.next_run ? new Date(s.next_run).toLocaleString() : '—';
   const last = s.last_run ? new Date((s.last_run.ts||0)*1000).toLocaleString() : 'never';
   const lastStatus = s.last_status || '—';
@@ -2404,7 +2406,7 @@ function renderScheduleRow(s) {
       <div style="width:6px;align-self:stretch;background:${cfg.color};border-radius:2px"></div>
       <div style="flex:1;min-width:0">
         <div style="display:flex;align-items:center;gap:8px"><strong>${escHtml(s.name)}</strong>
-          <span style="color:var(--muted);font-size:10px">${s.app}${s.instance_id ? ' › ' + escHtml(s.instance_id) : ''}</span>
+          <span style="color:var(--muted);font-size:10px">${escHtml(s.app)}${s.instance_id ? ' › ' + escHtml(s.instance_id) : ''}</span>
           ${s.enabled ? '' : '<span style="color:var(--warn);font-size:9px">DISABLED</span>'}
           ${s.skip_if_clean ? '<span style="color:var(--muted);font-size:9px" title="Probe will skip the run if quick_check + foreign_key_check are both clean">skip-if-clean</span>' : ''}
           ${s.dry_run ? '<span style="color:var(--dry);font-size:9px">DRY RUN</span>' : ''}
@@ -2418,9 +2420,9 @@ function renderScheduleRow(s) {
         <div style="margin-top:4px;display:flex;gap:4px;flex-wrap:wrap">${ops}</div>
       </div>
       <div style="display:flex;flex-direction:column;gap:4px">
-        <button class="btn btn-ghost btn-sm" onclick='runScheduleNow("${s.id}")'>Run now</button>
-        <button class="btn btn-ghost btn-sm" onclick="editSchedule('${s.id}')">Edit</button>
-        <button class="btn btn-ghost btn-sm" onclick="deleteSchedule('${s.id}')">Delete</button>
+        <button class="btn btn-ghost btn-sm" onclick="runScheduleNow(${jsArg(s.id)})">Run now</button>
+        <button class="btn btn-ghost btn-sm" onclick="editSchedule(${jsArg(s.id)})">Edit</button>
+        <button class="btn btn-ghost btn-sm" onclick="deleteSchedule(${jsArg(s.id)})">Delete</button>
       </div>
     </div>`;
 }

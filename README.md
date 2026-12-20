@@ -115,7 +115,7 @@ The running version is shown in the dashboard header and logged at startup. A re
 | `PUID` | `99` (Unraid) / `1000` (compose) | UID the container runs as. Must own — or share a group with — your *arr config dirs. |
 | `PGID` | `100` (Unraid) / `1000` (compose) | GID the container runs as. |
 | `PORT` | `8877` | Web UI listen port. |
-| `SECRET_KEY` | _(required)_ | Web UI access key. Leave it blank or at the shipped default (`change-me-in-production`, which `docker-compose.yml` and `.env.example` both use) and the dashboard runs **unauthenticated** — anyone who can reach the port gets in — logging a warning on every request and showing an "insecure" banner in the UI. Set a strong random value (e.g. `openssl rand -hex 32`) to enforce the Web Key gate. |
+| `SECRET_KEY` | _(required)_ | Web UI access key — enter it as the Web Key in the dashboard. **Starr will not start without it**: a blank value or the shipped placeholder (`change-me-in-production`, which `docker-compose.yml` and `.env.example` both use) makes the container exit with an error in its log. Set a strong random value, e.g. `openssl rand -hex 32`. |
 | `LOG_LEVEL` | `INFO` | `DEBUG` `INFO` `WARNING` `ERROR`. |
 | `APPDATA_DIR` | `/appdata` | Container path of the host appdata root (rarely needs changing). |
 | `BACKUP_DIR` | `/backups` | Backup output directory inside the container. |
@@ -172,6 +172,9 @@ docker exec starr python3 -c "import docker; print(docker.from_env().ping())"   
 
 ## 🩺 Troubleshooting
 
+### The container stops right after it starts
+Check its log. `SECRET_KEY is not set` means the key is blank or still `change-me-in-production`, and Starr won't run without a real one. Set it (see [Upgrading](#️-upgrading-secret_key-is-now-required)) and start the container again.
+
 ### "Cannot reach _appname_ at http://… " (preflight)
 Almost always a URL or network reachability issue:
 
@@ -227,7 +230,7 @@ If **Skip-if-clean** is enabled (scheduled runs default to it), step 1 also prob
 1. Open **Apps** in the Unraid UI
 2. Search for **Starr DB Repair**
 3. Click Install — the template pre-fills `/appdata`, `/backups`, and the Docker socket
-4. Set a **SECRET_KEY** _(required)_ and paste your API keys _(masked)_
+4. Set a **SECRET_KEY** _(required — Starr won't start without it)_ and paste your API keys _(masked)_
 5. Click **Apply**, open the WebUI, and (optionally) click **Save Credentials** on each app to persist the keys without leaving them in env vars
 
 Or manually add the template URL in Apps → Settings:
@@ -239,7 +242,7 @@ https://raw.githubusercontent.com/Krippler/Starr/main/templates/unraid.xml
 
 ## 🌐 API Reference
 
-All protected endpoints require an `X-Api-Key` header matching your `SECRET_KEY`. The SSE stream accepts `?api_key=` as a query parameter instead (browsers cannot set headers on `EventSource`); its value is redacted from the access log.
+All protected endpoints require an `X-Api-Key` header matching your `SECRET_KEY`; with no key set they answer `503`. The SSE stream accepts `?api_key=` as a query parameter instead (browsers cannot set headers on `EventSource`); its value is redacted from the access log.
 
 Write requests (`POST` / `PUT` / `DELETE`) must send `Content-Type: application/json` or an `X-Api-Key` header — a bodyless `curl -X POST` needs `-H 'Content-Type: application/json'`. That keeps other websites from driving the API through your browser (see [Security Notes](#-security-notes)).
 
@@ -249,7 +252,7 @@ Write requests (`POST` / `PUT` / `DELETE`) must send `Content-Type: application/
 | `GET` | `/` | No | Dashboard web UI |
 | `GET` | `/healthz` | No | Liveness probe `{"status":"ok"}` |
 | `GET` | `/readyz` | No | Readiness probe |
-| `GET` | `/api/config` | No | Public UI config — reports whether `SECRET_KEY` is still the insecure default (drives the dashboard's security banner). No secrets returned. |
+| `GET` | `/api/config` | No | Public UI config — reports whether `SECRET_KEY` is unset (the dashboard then shows how to set it). No secrets returned. |
 
 ### Repair lifecycle
 | Method | Endpoint | Auth | Description |
@@ -369,10 +372,12 @@ Starr/
 ├── tests/
 │   └── test_server.py       # pytest suite
 ├── .github/
+│   ├── dependabot.yml       # Weekly update PRs: Actions, pip, base image
 │   └── workflows/
 │       └── docker-publish.yml   # CI/CD → Docker Hub + GHCR (cosign-signed)
 ├── Dockerfile
-├── entrypoint.sh            # Reconciles PUID/PGID, chowns /backups, drops to non-root
+├── .dockerignore            # Keeps .git, tests and DB files out of the build context
+├── entrypoint.sh            # Refuses to start without SECRET_KEY, reconciles PUID/PGID, chowns /backups, drops to non-root
 ├── docker-compose.yml
 ├── .env.example
 ├── ca_profile.xml           # Unraid Community Apps maintainer profile
@@ -384,15 +389,29 @@ Starr/
 
 ---
 
+## ⬆️ Upgrading: SECRET_KEY is now required
+
+From this release Starr **refuses to start** without a real `SECRET_KEY`. If yours is blank or still `change-me-in-production`, set it **before** you update, or the container will stop right after it starts and its log will say `SECRET_KEY is not set`:
+
+- **Unraid:** Docker tab → Starr → Edit → `SECRET_KEY`, paste a long random value (e.g. from `openssl rand -hex 32`), Apply.
+- **Compose:** set `SECRET_KEY=` in `.env`, then `docker compose up -d`.
+- **Docker CLI:** add `-e SECRET_KEY=…` to your `docker run`.
+
+Then open the dashboard and enter the same value as your Web Key. Nothing else changes: your saved credentials, schedules and backups carry over.
+
+---
+
 ## 🔐 Security Notes
 
 - The container runs **non-root** — the entrypoint drops to `PUID:PGID` via gosu.
-- **Set a real `SECRET_KEY`.** A blank key, or the shipped compose/`.env` sentinel (`change-me-in-production`), makes an unconfigured install fail *loud* — unauthenticated, warned on every request, with a banner in the dashboard — rather than silently authenticating against a value published in this repo. Without a key, **anyone who can reach the port can use Starr**, including stopping and starting its *arr containers.
-- **Other websites can't drive it through your browser**, key or not: writes must be JSON or carry `X-Api-Key` (both force a CORS preflight that `CORS_ORIGINS` refuses), and requests the browser marks cross-site are rejected unless they carry the key. Neither check depends on the `Host` header, so reverse proxies work unchanged.
+- **A `SECRET_KEY` is required.** With a blank key, or the shipped compose/`.env` placeholder (`change-me-in-production`), the container refuses to start and says why in its log. If Starr is started some other way without a key, every protected endpoint answers `503` instead of running unauthenticated — so it never serves your *arr API keys or stops containers for someone who has no key.
+- **Other websites can't drive it through your browser**: writes must be JSON or carry `X-Api-Key` (both force a CORS preflight that `CORS_ORIGINS` refuses), and requests the browser marks cross-site are rejected unless they carry the key. Neither check depends on the `Host` header, so reverse proxies work unchanged.
 - The API-key check is constant-time (`hmac.compare_digest`), so response timing doesn't leak how much of the key matched. The SSE stream's `?api_key=` is redacted from the access log.
 - **Limits on what the API can touch.** Starr only stops containers it discovered as an *arr or that you configured on an instance — any other name falls back to the app's own shutdown API. A repair or restore only targets a file ending in `.db` (its contents aren't checked, so corrupt databases still work). Its Docker use is list / stop / start — never `exec`, `run`, or image pulls.
 - API keys are masked in the form, stored server-side in `/backups/.starr-*.json` (owner-only, `0600`), and never echoed by `/api/repair/status` or the SSE stream. The database backups themselves contain your *arr's indexer keys and download-client passwords — keep the backups share private.
-- Mounting `/var/run/docker.sock` is opt-in and grants root-equivalent control of the host Docker daemon — the same trade-off as Portainer or Watchtower. Setting a `SECRET_KEY` matters most when it's mounted.
+- Mounting `/var/run/docker.sock` is opt-in and grants root-equivalent control of the host Docker daemon — the same trade-off as Portainer or Watchtower. Use a long random `SECRET_KEY`, especially when it's mounted.
+- **The dashboard escapes what it shows.** Names, IDs and file names are escaped before they go into the page, inline button handlers get their arguments as safe JavaScript strings, and new schedules always get an ID made by the server.
+- **The build pipeline is locked down.** Every GitHub Action is pinned to a commit, Dependabot keeps the actions, Python packages and base image current, the CI checkout doesn't keep its write token around, and `.dockerignore` keeps `.git` out of the image's build context.
 - Put it behind a reverse proxy with real auth (Authelia, Authentik, nginx basic auth) if it's reachable beyond your LAN.
 - Images are **cosign-signed** (keyless / Sigstore) on every release — verify with `cosign verify`.
 

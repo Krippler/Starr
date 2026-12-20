@@ -141,7 +141,10 @@ class ScheduleStore:
         _parse_cron(cron)   # validates
         name = (payload.get("name") or "").strip() or f"{app_name} schedule"
         return {
-            "id":             payload.get("id") or uuid.uuid4().hex[:12],
+            # A new schedule always gets a server-made id; a client-supplied
+            # one ends up in the dashboard's onclick handlers. Updates keep
+            # the stored id (update() passes it in).
+            "id":             uuid.uuid4().hex[:12] if new else payload["id"],
             "name":           name,
             "app":            app_name,
             "ops":            ops,

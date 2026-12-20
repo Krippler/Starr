@@ -1,0 +1,22 @@
+# Keeps the pinned GitHub Actions, Python packages and Docker base image
+# current. Dependabot opens a PR per update; the Docker workflow builds each
+# one (without publishing) so you can see it pass before merging.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: pip
+    directory: /app
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
