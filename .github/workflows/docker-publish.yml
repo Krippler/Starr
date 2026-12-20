@@ -26,12 +26,16 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           # Need full history + tags so the detect step can see whether a
           # vX.Y.Z tag already exists for the version that landed.
           fetch-depth: 0
           fetch-tags: true
+          # Don't leave the write-scoped token in .git/config for every later
+          # step (and the Docker build context). The tag step below passes it
+          # to the one git push that needs it.
+          persist-credentials: false
 
       # ── Release-on-merge detection ─────────────────────────────────────────
       # When a release PR merges into main its commit:
@@ -175,12 +179,18 @@ jobs:
         if: steps.detect.outputs.is_release_merge == 'true'
         env:
           VERSION: ${{ steps.detect.outputs.version }}
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git tag -a "v${VERSION}" -m "Release v${VERSION}"
-          git push origin "v${VERSION}"
+          # Checkout runs with persist-credentials: false, so authenticate this
+          # one push the same way actions/checkout does, without saving it.
+          AUTH="$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 -w0)"
+          echo "::add-mask::${AUTH}"
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${AUTH}" \
+            push origin "v${VERSION}"
 
   # Create / update the GitHub Release with notes from the matching CHANGELOG
   # section. Runs after build for either path:
@@ -195,7 +205,9 @@ jobs:
       contents: write
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false   # gh below uses GH_TOKEN; git needs none
 
       - name: Create / update GitHub Release
         env:

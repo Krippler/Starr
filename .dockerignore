@@ -1,0 +1,25 @@
+# Keep the build context to what the Dockerfile copies (app/, entrypoint.sh).
+# In CI this also keeps .git (and anything checkout leaves in it) out of the
+# context, so a future `COPY . .` can't bake it into the image.
+.git
+.github
+.env
+.env.*
+!.env.example
+tests
+backups
+*.db
+*.db-wal
+*.db-shm
+*.db.bak*
+*.db.zst
+**/__pycache__
+**/*.py[cod]
+.venv
+venv
+.pytest_cache
+.coverage
+htmlcov
+.idea
+.vscode
+.DS_Store

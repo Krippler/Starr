@@ -34,16 +34,35 @@ def _isolate_job():
     yield
 
 
-@pytest.fixture
-def client(tmp_path):
+TEST_KEY = "test-web-key"
+
+
+def _setup_app(tmp_path):
     srv.app.config["TESTING"]    = True
     srv.app.config["BACKUP_DIR"] = tmp_path / "backups"
     srv.app.config["APPDATA_DIR"] = tmp_path / "data"
+    # Starr refuses to run without a real key, so every test starts with one.
+    srv.app.config["SECRET_KEY"] = TEST_KEY
     (tmp_path / "backups").mkdir()
     (tmp_path / "data").mkdir()
+
+
+@pytest.fixture
+def client(tmp_path):
+    _setup_app(tmp_path)
     with srv.app.test_client() as c:
         # Send what the dashboard sends on every call (authHeaders() in
-        # index.html); the cross-site guard rejects bodyless writes without it.
+        # index.html): JSON, plus the Web Key.
+        c.environ_base["CONTENT_TYPE"] = "application/json"
+        c.environ_base["HTTP_X_API_KEY"] = TEST_KEY
+        yield c
+
+
+@pytest.fixture
+def bare_client(tmp_path):
+    """A client that sends no Web Key, for the auth and cross-site tests."""
+    _setup_app(tmp_path)
+    with srv.app.test_client() as c:
         c.environ_base["CONTENT_TYPE"] = "application/json"
         yield c
 
@@ -1506,18 +1525,21 @@ def test_shipped_defaults_match_the_insecure_sentinel():
     assert server_src.count(f'"{DEFAULT_SECRET}"') >= 2
 
 
-def test_default_secret_key_disables_enforcement_with_warning(client, caplog):
-    """When SECRET_KEY is still the sentinel, every request is let through
-    (no key needed) but a warning is logged so it's visible in `docker logs`."""
-    srv.app.config["SECRET_KEY"] = DEFAULT_SECRET
+def test_default_secret_key_locks_the_api(bare_client, monkeypatch, caplog):
+    """When SECRET_KEY is still the sentinel the API fails closed: 503, with a
+    warning in `docker logs`, whether or not a key is sent."""
+    monkeypatch.setitem(srv.app.config, "SECRET_KEY", DEFAULT_SECRET)
     with caplog.at_level("WARNING", logger="starr-repair"):
-        r = client.get("/api/backups")
-    assert r.status_code == 200
-    assert any("SECRET_KEY is still the default" in rec.message
-               for rec in caplog.records)
+        r = bare_client.get("/api/backups")
+    assert r.status_code == 503
+    assert "SECRET_KEY is not set" in r.get_json()["error"]
+    assert any("SECRET_KEY is not set" in rec.message for rec in caplog.records)
+    assert bare_client.get("/api/backups",
+                           headers={"X-Api-Key": DEFAULT_SECRET}).status_code == 503
 
 
-def test_real_secret_key_requires_matching_api_key(client):
+def test_real_secret_key_requires_matching_api_key(bare_client):
+    client = bare_client
     srv.app.config["SECRET_KEY"] = "a-real-secret"
     try:
         # No key at all -> 401
@@ -1538,7 +1560,8 @@ def test_real_secret_key_requires_matching_api_key(client):
         srv.app.config["SECRET_KEY"] = DEFAULT_SECRET
 
 
-def test_missing_api_key_does_not_crash_comparison(client):
+def test_missing_api_key_does_not_crash_comparison(bare_client):
+    client = bare_client
     """hmac.compare_digest requires two str/bytes args of the same type —
     make sure the None-coalescing (`or ""`) actually prevents a 500 when no
     key is supplied at all."""
@@ -2171,53 +2194,101 @@ def test_repair_log_banner_uses_build_stamp(monkeypatch):
 
 # ── Security hardening (1.3.11) ──────────────────────────────────────────────
 @pytest.mark.parametrize("key", ["", "   ", DEFAULT_SECRET])
-def test_blank_key_counts_as_unset(client, monkeypatch, key):
-    """A blank SECRET_KEY used to pass the sentinel check and then match every
-    keyless request via compare_digest("", "") — open, with no banner. It now
-    behaves exactly like the shipped default: still open (non-breaking), but
-    the insecure banner shows."""
+def test_blank_key_counts_as_unset(bare_client, monkeypatch, key):
+    """A blank SECRET_KEY counts as unset, exactly like the shipped default:
+    the dashboard's banner shows and every protected endpoint is locked."""
+    client = bare_client
     monkeypatch.setitem(srv.app.config, "SECRET_KEY", key)
     assert client.get("/api/config").get_json()["using_default_key"] is True
-    assert client.get("/api/settings").status_code == 200
+    assert client.get("/api/settings").status_code == 503
+    assert client.get("/api/apps", headers={"X-Api-Key": key}).status_code == 503
+    assert client.post("/api/repair/stop", json={}).status_code == 503
+    # Health probes and the page itself stay up so the banner can explain.
+    assert client.get("/healthz").status_code == 200
+    assert client.get("/").status_code == 200
 
 
-def test_real_key_still_enforced(client, monkeypatch):
+def test_entrypoint_refuses_to_start_without_a_key(tmp_path):
+    """entrypoint.sh exits non-zero before dropping privileges when the key is
+    blank, whitespace or the placeholder, and goes on with a real key."""
+    import subprocess
+    repo_root = os.path.join(os.path.dirname(__file__), "..")
+    src = open(os.path.join(repo_root, "entrypoint.sh")).read()
+    # Run only the key check: everything from `set -e` to `unset _key`.
+    check = src[src.index("set -e"):src.index("unset _key")] + "unset _key\necho STARTED\n"
+    script = tmp_path / "check.sh"
+    script.write_text(check)
+    for key in ["", "   ", DEFAULT_SECRET, f" {DEFAULT_SECRET} "]:
+        r = subprocess.run(["sh", str(script)], env={"SECRET_KEY": key, "PATH": os.environ["PATH"]},
+                           capture_output=True, text=True)
+        assert r.returncode == 1 and "SECRET_KEY is not set" in r.stderr, key
+    r = subprocess.run(["sh", str(script)], env={"PATH": os.environ["PATH"]},
+                       capture_output=True, text=True)
+    assert r.returncode == 1
+    r = subprocess.run(["sh", str(script)], env={"SECRET_KEY": "s3cret", "PATH": os.environ["PATH"]},
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and "STARTED" in r.stdout
+
+
+def test_real_key_still_enforced(bare_client, monkeypatch):
+    client = bare_client
     monkeypatch.setitem(srv.app.config, "SECRET_KEY", "s3cret")
     assert client.get("/api/config").get_json()["using_default_key"] is False
     assert client.get("/api/settings").status_code == 401
     assert client.get("/api/settings", headers={"X-Api-Key": "s3cret"}).status_code == 200
 
 
-def test_cross_site_simple_post_is_refused(client, monkeypatch):
+def test_cross_site_simple_post_is_refused(bare_client):
     """What a malicious page can send without a CORS preflight: text/plain, no
     custom headers. With no key set this used to reach the handler."""
-    monkeypatch.setitem(srv.app.config, "SECRET_KEY", "")
+    client = bare_client
     r = client.post("/api/repair/stop", data="{}", content_type="text/plain")
     assert r.status_code == 415
     r = client.delete("/api/backups/x.db", content_type="text/plain")
     assert r.status_code == 415
 
 
-def test_browser_flagged_cross_site_write_is_refused(client, monkeypatch):
-    monkeypatch.setitem(srv.app.config, "SECRET_KEY", "")
+def test_browser_flagged_cross_site_write_is_refused(bare_client):
+    client = bare_client
     r = client.post("/api/repair/stop", json={}, headers={"Sec-Fetch-Site": "cross-site"})
     assert r.status_code == 403
 
 
-def test_dashboard_style_writes_pass_the_guard(client, monkeypatch):
+def test_dashboard_style_writes_pass_the_guard(bare_client, monkeypatch):
     """Same-origin JSON (what the dashboard sends) and requests carrying the
-    key (which already force a CORS preflight) are untouched."""
-    monkeypatch.setitem(srv.app.config, "SECRET_KEY", "")
+    key (which already force a CORS preflight) are untouched by the guard."""
+    client = bare_client
     srv._job.running = False
+    # Past the guard (not 403/415); the key check then refuses it.
     assert client.post("/api/repair/stop", json={},
-                       headers={"Sec-Fetch-Site": "same-origin"}).status_code == 409   # reached handler
+                       headers={"Sec-Fetch-Site": "same-origin"}).status_code == 401
+    assert client.post("/api/repair/stop", json={},
+                       headers={"Sec-Fetch-Site": "same-origin", "X-Api-Key": TEST_KEY}).status_code == 409
     monkeypatch.setitem(srv.app.config, "SECRET_KEY", "s3cret")
     assert client.post("/api/repair/stop", data="", content_type="text/plain",
                        headers={"X-Api-Key": "s3cret", "Sec-Fetch-Site": "cross-site"}).status_code == 409
 
 
-def test_guard_ignores_reads_and_non_api_paths(client, monkeypatch):
-    monkeypatch.setitem(srv.app.config, "SECRET_KEY", "")
+def test_new_schedule_ignores_a_client_supplied_id(tmp_path):
+    """The id ends up in the dashboard's onclick handlers, so a new schedule
+    always gets a server-made one; updates keep the stored id."""
+    from schedules import ScheduleStore
+    store = ScheduleStore(tmp_path / ".s.json")
+    s = store.add({"id": "x');alert(1);//", "app": "sonarr", "ops": ["integrity"], "cron": "0 3 * * *"})
+    assert re.fullmatch(r"[0-9a-f]{12}", s["id"])
+    u = store.update(s["id"], {"id": "other", "name": "renamed"})
+    assert u["id"] == s["id"] and u["name"] == "renamed"
+
+
+def test_dashboard_handler_args_use_jsarg():
+    """Inline onclick string arguments must go through jsArg, not escAttr in
+    quotes: the browser decodes &#39; back to ' before the handler runs."""
+    html = open(os.path.join(os.path.dirname(__file__), "..", "app", "templates", "index.html")).read()
+    assert "('${escAttr(" not in html
+    assert "function jsArg(" in html
+
+
+def test_guard_ignores_reads_and_non_api_paths(client):
     assert client.get("/api/settings", headers={"Sec-Fetch-Site": "cross-site"}).status_code == 200
     assert client.get("/healthz", content_type="text/plain").status_code == 200
 

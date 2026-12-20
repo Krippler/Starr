@@ -17,6 +17,21 @@
 
 set -e
 
+# Refuse to start without a real SECRET_KEY. Blank, whitespace-only and the
+# shipped `change-me-in-production` placeholder all count as unset (the same
+# rule as _auth_disabled() in app/server.py). Without a key the dashboard and
+# API would be open to anyone who can reach the port, including every *arr
+# API key and, with docker.sock mounted, control of the host's containers.
+_key=$(printf '%s' "${SECRET_KEY:-}" | tr -d '[:space:]')
+if [ -z "$_key" ] || [ "$_key" = "change-me-in-production" ]; then
+    echo "[entrypoint] ERROR: SECRET_KEY is not set." >&2
+    echo "[entrypoint] Starr will not start without one. Set SECRET_KEY on the container to a" >&2
+    echo "[entrypoint] long random value (e.g. run: openssl rand -hex 32), then start it again." >&2
+    echo "[entrypoint] Unraid: Docker tab > Starr > Edit > SECRET_KEY. Compose: set it in .env." >&2
+    exit 1
+fi
+unset _key
+
 PUID=${PUID:-99}
 PGID=${PGID:-100}
 

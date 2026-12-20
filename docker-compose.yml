@@ -31,10 +31,10 @@ services:
       # Web server
       PORT: 8877
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
-      # Must match the sentinel in app/server.py exactly — that's what makes
-      # Starr treat an unset key as "insecure default" (loud warning + a
-      # dashboard banner) instead of silently authenticating with a
-      # publicly-known password.
+      # REQUIRED: set SECRET_KEY in .env. The fallback below must match the
+      # sentinel in app/server.py + entrypoint.sh exactly — that's what makes
+      # Starr refuse to start with an unset key instead of authenticating
+      # against a publicly-known password.
       SECRET_KEY: ${SECRET_KEY:-change-me-in-production}
 
       # Backups

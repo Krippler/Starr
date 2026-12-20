@@ -75,7 +75,7 @@
 
   <!-- ── Security ───────────────────────────────────────────────────────── -->
   <Config Name="SECRET_KEY" Target="SECRET_KEY" Default="" Mode=""
-          Description="REQUIRED. Web UI access key (your 'Web Key' at the login gate). Set a strong random value — e.g. run: openssl rand -hex 32. If left blank / at the built-in default, Starr runs UNAUTHENTICATED: anyone who can reach the port gets in, and the dashboard shows an 'insecure' banner. Always set this on a shared network."
+          Description="REQUIRED. Web UI access key (your 'Web Key' at the login gate). Set a strong random value — e.g. run: openssl rand -hex 32. Starr will not start if this is blank or left at change-me-in-production: the container stops and its log says SECRET_KEY is not set."
           Type="Variable" Display="always" Required="true" Mask="true"/>
 
   <!-- ── Logging / backup retention ─────────────────────────────────────── -->
