@@ -6,7 +6,7 @@ Images are published to Docker Hub (`krippler52/starr`) and GHCR (`ghcr.io/kripp
 The top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on `main` publishes that version, `## [Unreleased]` publishes only `edge`.
 
-## [2.0.0] — 2026-12-20
+## [1.4.0] — 2026-12-20
 
 **Breaking: `SECRET_KEY` is now required.** If yours is blank or still `change-me-in-production`, set it before updating, or the container stops at startup. Unraid: Docker tab → Starr → Edit → `SECRET_KEY` (e.g. `openssl rand -hex 32`). Then enter the same value as the Web Key in the dashboard.
 
