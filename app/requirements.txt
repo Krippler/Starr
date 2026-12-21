@@ -15,7 +15,7 @@ gunicorn==23.0.0
 docker==7.1.0
 
 # Background scheduler for /api/schedules — fires repair jobs on a cron.
-APScheduler==3.10.4
+APScheduler==3.11.3
 
 # Notifications: Apprise drives 100+ services (Discord/Telegram/ntfy/…).
 # Signal goes direct to signal-cli-rest-api via requests (see app/notify.py).
