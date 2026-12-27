@@ -7,7 +7,7 @@ flask-cors==6.0.5
 # Was 2.32.3 — fixes CVE-2024-47081, CVE-2026-25645
 requests==2.33.0
 
-gunicorn==23.0.0
+gunicorn==27.0.1
 
 # Optional: Docker SDK. Used to docker-stop / docker-start the *arr container
 # directly (when /var/run/docker.sock is mounted), which is more reliable than
