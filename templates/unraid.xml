@@ -3,8 +3,8 @@
 
   <!-- ── Basic metadata ─────────────────────────────────────────────────── -->
   <Name>Starr</Name>
-  <Repository>krippler52/starr:latest</Repository>
-  <Registry>https://hub.docker.com/r/krippler52/starr</Registry>
+  <Repository>ghcr.io/krippler/starr:latest</Repository>
+  <Registry>https://github.com/Krippler/Starr/pkgs/container/starr</Registry>
   <GitHub>https://github.com/Krippler/Starr</GitHub>
   <Project>https://github.com/Krippler/Starr</Project>
   <Support>https://github.com/Krippler/Starr/issues</Support>

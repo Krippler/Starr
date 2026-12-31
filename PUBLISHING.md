@@ -50,16 +50,9 @@ useful for re-running the pipeline on an already-released version.
 
 ## Fork setup
 
-Publishing from a fork needs two GitHub secrets
-(**Settings → Secrets and variables → Actions**):
-
-| Secret | Value |
-|---|---|
-| `DOCKERHUB_USERNAME` | Docker Hub username |
-| `DOCKERHUB_TOKEN` | Docker Hub access token with Read/Write/Delete |
-
-Create the token under Docker Hub → Account Settings → Security. GHCR needs no
-secret — the workflow uses the built-in `GITHUB_TOKEN`.
+Publishing from a fork needs no secrets: images go to GHCR using the built-in
+`GITHUB_TOKEN`. After the first publish, set the package to **Public** under the
+repo's **Packages → Package settings** so it can be pulled without logging in.
 
 ---
 
