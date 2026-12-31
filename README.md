@@ -331,7 +331,7 @@ Most fields are optional — `instance_id` alone is enough if the instance's con
 ```bash
 git clone https://github.com/Krippler/Starr.git
 cd Starr
-python3 -m venv .venv && source .venv/bin/activate
+python3.15 -m venv .venv && source .venv/bin/activate   # same Python as the image
 pip install -r app/requirements.txt
 
 # Run in dev mode

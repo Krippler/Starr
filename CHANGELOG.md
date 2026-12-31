@@ -10,7 +10,8 @@ on `main` publishes that version, `## [Unreleased]` publishes only `edge`.
 
 ### Changed
 - **Images are published to GHCR only.** The Docker Hub login was failing the whole build when its access token expired, which also stopped GHCR from updating. `krippler52/starr` won't get new builds; switch to `ghcr.io/krippler/starr` (Unraid: Docker tab → Starr → Edit → Repository). The Unraid template, `docker-compose.yml` and README now point there.
-- **Dependency updates:** apprise 2.4.0, docker 7.2.0, flask-cors 6.0.5, apscheduler 3.11.3, zstandard 0.26.0, and the GitHub Actions used by CI.
+- **Python 3.15.** The image now runs on `python:3.15-slim` (was 3.12).
+- **Dependency updates:** gunicorn 27.0.1, requests 2.34.2, apprise 2.4.0, docker 7.2.0, flask-cors 6.0.5, APScheduler 3.11.4, zstandard 0.26.0, and the GitHub Actions used by CI. gunicorn's new control socket is turned off, since Starr doesn't use it.
 
 ## [2.0.0] — 2026-12-20
 
