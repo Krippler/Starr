@@ -1,5 +1,5 @@
 # ── Stage 1: build deps ───────────────────────────────────────────────────────
-FROM python:3.12-slim AS builder
+FROM python:3.15-slim AS builder
 
 WORKDIR /build
 COPY app/requirements.txt .
@@ -12,7 +12,7 @@ RUN pip install --upgrade "pip>=26.0" \
 
 
 # ── Stage 2: runtime ──────────────────────────────────────────────────────────
-FROM python:3.12-slim
+FROM python:3.15-slim
 
 LABEL org.opencontainers.image.title="Starr" \
       org.opencontainers.image.description="Web UI for repairing Sonarr, Radarr, Sportarr, and Lidarr SQLite databases" \

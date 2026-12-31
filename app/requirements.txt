@@ -5,9 +5,9 @@ flask==3.1.3
 flask-cors==6.0.5
 
 # Was 2.32.3 — fixes CVE-2024-47081, CVE-2026-25645
-requests==2.33.0
+requests==2.34.2
 
-gunicorn==23.0.0
+gunicorn==27.0.1
 
 # Optional: Docker SDK. Used to docker-stop / docker-start the *arr container
 # directly (when /var/run/docker.sock is mounted), which is more reliable than
@@ -15,7 +15,7 @@ gunicorn==23.0.0
 docker==7.2.0
 
 # Background scheduler for /api/schedules — fires repair jobs on a cron.
-APScheduler==3.11.3
+APScheduler==3.11.4
 
 # Notifications: Apprise drives 100+ services (Discord/Telegram/ntfy/…).
 # Signal goes direct to signal-cli-rest-api via requests (see app/notify.py).
