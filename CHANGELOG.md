@@ -6,10 +6,11 @@ Images are published to GHCR (`ghcr.io/krippler/starr`). Docker Hub (`krippler52
 The top section's heading is what the release workflow reads: `## [X.Y.Z] — DATE`
 on `main` publishes that version, `## [Unreleased]` publishes only `edge`.
 
-## [Unreleased]
+## [2.0.1] — 2026-12-31
 
 ### Changed
 - **Images are published to GHCR only.** The Docker Hub login was failing the whole build when its access token expired, which also stopped GHCR from updating. `krippler52/starr` won't get new builds; switch to `ghcr.io/krippler/starr` (Unraid: Docker tab → Starr → Edit → Repository). The Unraid template, `docker-compose.yml` and README now point there.
+- **Dependency updates:** apprise 2.4.0, docker 7.2.0, flask-cors 6.0.5, apscheduler 3.11.3, zstandard 0.26.0, and the GitHub Actions used by CI.
 
 ## [2.0.0] — 2026-12-20
 
