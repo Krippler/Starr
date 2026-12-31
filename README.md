@@ -1,7 +1,5 @@
 # 🛠 Starr DB Repair
 
-[![Docker Pulls](https://img.shields.io/docker/pulls/krippler52/starr?style=flat-square&logo=docker)](https://hub.docker.com/r/krippler52/starr)
-[![Docker Image Size](https://img.shields.io/docker/image-size/krippler52/starr/latest?style=flat-square)](https://hub.docker.com/r/krippler52/starr)
 [![GitHub release](https://img.shields.io/github/v/release/krippler/starr?style=flat-square)](https://github.com/Krippler/Starr/releases)
 [![CI](https://github.com/Krippler/Starr/actions/workflows/docker-publish.yml/badge.svg)](https://github.com/Krippler/Starr/actions)
 
@@ -45,7 +43,7 @@
 - **Persisted credentials** — API keys entered in the UI are saved per instance, so reloads and scheduled runs need no env var
 - **Notifications** — [Apprise](https://github.com/caronc/apprise) (Discord / Telegram / ntfy / Pushover / Slack / gotify / email / 100+), Signal via [signal-cli-rest-api](https://github.com/bbernhard/signal-cli-rest-api), or JSON webhooks, with per-schedule levels (off / error / warning / always)
 - **Eight *arr apps** — Sonarr · Radarr · Lidarr · Sportarr · Readarr · Prowlarr · Whisparr · Bazarr, each with the right API version and DB path
-- **`linux/amd64` image** on Docker Hub + GHCR, signed with cosign, with an Unraid Community Apps template
+- **`linux/amd64` image** on GHCR, signed with cosign, with an Unraid Community Apps template
 
 ---
 
@@ -74,12 +72,12 @@ docker run -d \
   -v /mnt/user/appdata:/appdata:rw \
   -v /mnt/user/appdata/starr/backups:/backups \
   -v /var/run/docker.sock:/var/run/docker.sock \
-  krippler52/starr:latest
+  ghcr.io/krippler/starr:latest
 ```
 
 **That's it for the host side.** Open the dashboard, paste each app's API key, click **Save Credentials**, and Starr remembers it for scheduled runs and reloads. URLs / DB paths / container names are auto-discovered from Docker.
 
-**Image tags** — published to both Docker Hub (`krippler52/starr`) and GHCR (`ghcr.io/krippler/starr`):
+**Image tags** — published to GHCR (`ghcr.io/krippler/starr`):
 
 | Tag | Use |
 |---|---|
@@ -333,7 +331,7 @@ Most fields are optional — `instance_id` alone is enough if the instance's con
 ```bash
 git clone https://github.com/Krippler/Starr.git
 cd Starr
-python3 -m venv .venv && source .venv/bin/activate
+python3.15 -m venv .venv && source .venv/bin/activate   # same Python as the image
 pip install -r app/requirements.txt
 
 # Run in dev mode
@@ -374,7 +372,7 @@ Starr/
 ├── .github/
 │   ├── dependabot.yml       # Weekly update PRs: Actions, pip, base image
 │   └── workflows/
-│       └── docker-publish.yml   # CI/CD → Docker Hub + GHCR (cosign-signed)
+│       └── docker-publish.yml   # CI/CD → GHCR (cosign-signed)
 ├── Dockerfile
 ├── .dockerignore            # Keeps .git, tests and DB files out of the build context
 ├── entrypoint.sh            # Refuses to start without SECRET_KEY, reconciles PUID/PGID, chowns /backups, drops to non-root

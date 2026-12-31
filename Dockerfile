@@ -83,8 +83,11 @@ ENTRYPOINT ["/entrypoint.sh"]
 # Launch with gunicorn (1 worker, threaded for SSE).
 # --config loads gunicorn.conf.py (in /app), which filters the container's own
 # /healthz + /readyz probes out of the access log and redacts ?api_key= values.
+# --no-control-socket: gunicorn 27 opens a control socket under $HOME, which the
+# starr user has no home folder for, so it would log an error on every start. Starr doesn't use it.
 CMD ["gunicorn", \
      "--config", "gunicorn.conf.py", \
+     "--no-control-socket", \
      "--bind", "0.0.0.0:8877", \
      "--workers", "1", \
      "--threads", "8", \

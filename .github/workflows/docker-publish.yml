@@ -112,20 +112,12 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Log into Docker Hub
-        if: github.event_name != 'pull_request'
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          username: ${{ secrets.DOCKERHUB_USERNAME }}
-          password: ${{ secrets.DOCKERHUB_TOKEN }}
-
       - name: Extract Docker metadata
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: |
             ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
-            krippler52/starr
           # Tagging policy:
           #   • push tag v1.2.0                 → 1.2.0, 1.2, 1, latest  (manual flow)
           #   • release-PR merge to main        → 1.2.0, 1.2, 1, latest  (+ edge)
@@ -243,7 +235,6 @@ jobs:
             echo ""
             echo "### Docker images"
             echo '```bash'
-            echo "docker pull krippler52/starr:${VERSION}"
             echo "docker pull ghcr.io/${REPO_LC}:${VERSION}"
             echo '```'
             echo "Also published as \`latest\`, \`${VERSION%.*}\`, and \`${VERSION%%.*}\`."

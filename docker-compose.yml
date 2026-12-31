@@ -14,7 +14,7 @@
 
 services:
   starr:
-    image: krippler52/starr:latest
+    image: ghcr.io/krippler/starr:latest
     # Or build locally:
     # build: .
     container_name: starr
